@@ -1,0 +1,1033 @@
+
+--============================================================
+-- NANAO | DARK ARCHIVE V4
+-- REAL EXECUTOR EDITION
+-- SAME GUI ROOT AS HDRX
+-- DISPLAY ORDER: 999999999
+-- GLOBAL ZINDEX
+-- FULLSCREEN | MOBILE + PC | 5 SECONDS
+--============================================================
+
+--============================================================
+-- SERVICES
+--============================================================
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+local CoreGui = game:GetService("CoreGui")
+
+local Player = Players.LocalPlayer
+
+repeat
+    task.wait()
+until Player and Player:FindFirstChildOfClass("PlayerGui")
+
+local PlayerGui = Player:WaitForChild("PlayerGui")
+local RNG = Random.new()
+
+--============================================================
+-- CONFIGURATION
+--============================================================
+
+local CONFIG = {
+    Name = "NanaoDarkArchive",
+
+    Duration = 5,
+    FadeIn = 0.55,
+    FadeOut = 0.7,
+
+    DisplayOrder = 999999999,
+
+    RainMobile = 12,
+    RainPC = 22,
+
+    GridEnabled = true,
+    HideCoreHUD = true,
+
+    Background = Color3.fromRGB(5, 6, 9),
+    Text = Color3.fromRGB(230, 232, 238),
+    Red = Color3.fromRGB(155, 38, 55),
+    RedLight = Color3.fromRGB(205, 62, 78),
+    Muted = Color3.fromRGB(106, 112, 124)
+}
+
+local MOBILE = UserInputService.TouchEnabled
+
+local RAIN_COUNT = MOBILE
+    and CONFIG.RainMobile
+    or CONFIG.RainPC
+
+--============================================================
+-- SAME GUI ROOT AS EXECUTOR SCRIPT
+--============================================================
+
+local function GetNanaoUIRoot()
+
+    -- First choice: executor hidden UI root.
+    if type(gethui) == "function" then
+
+        local success, hiddenUI = pcall(function()
+            return gethui()
+        end)
+
+        if success and hiddenUI then
+            return hiddenUI, "gethui"
+        end
+    end
+
+    -- Second choice: CoreGui.
+    local success, core = pcall(function()
+        return CoreGui
+    end)
+
+    if success and core then
+        return core, "CoreGui"
+    end
+
+    -- Final fallback: PlayerGui.
+    return PlayerGui, "PlayerGui"
+end
+
+local UI_ROOT, ROOT_TYPE = GetNanaoUIRoot()
+
+--============================================================
+-- CLEAN PREVIOUS INSTANCE
+--============================================================
+
+local LOCK_NAME = "NanaoDarkArchiveV4_Lock"
+
+pcall(function()
+    RunService:UnbindFromRenderStep(LOCK_NAME)
+end)
+
+local previous = UI_ROOT:FindFirstChild(CONFIG.Name)
+
+if previous then
+    previous:Destroy()
+end
+
+--============================================================
+-- CORE GUI STATE
+--============================================================
+
+local previousCoreStates = {}
+
+local function HideCoreHUD()
+
+    if not CONFIG.HideCoreHUD then
+        return
+    end
+
+    local types = {
+        Enum.CoreGuiType.PlayerList,
+        Enum.CoreGuiType.Chat,
+        Enum.CoreGuiType.Backpack,
+        Enum.CoreGuiType.Health,
+        Enum.CoreGuiType.EmotesMenu
+    }
+
+    for _, coreType in ipairs(types) do
+
+        local success, state = pcall(function()
+            return StarterGui:GetCoreGuiEnabled(coreType)
+        end)
+
+        if success then
+
+            previousCoreStates[coreType] = state
+
+            pcall(function()
+                StarterGui:SetCoreGuiEnabled(coreType, false)
+            end)
+        end
+    end
+end
+
+local function RestoreCoreHUD()
+
+    for coreType, state in pairs(previousCoreStates) do
+
+        pcall(function()
+            StarterGui:SetCoreGuiEnabled(coreType, state)
+        end)
+    end
+end
+
+HideCoreHUD()
+
+--============================================================
+-- SCREEN GUI
+--============================================================
+
+local GUI = Instance.new("ScreenGui")
+
+GUI.Name = CONFIG.Name
+GUI.DisplayOrder = CONFIG.DisplayOrder
+GUI.ZIndexBehavior = Enum.ZIndexBehavior.Global
+
+GUI.IgnoreGuiInset = true
+GUI.ResetOnSpawn = false
+GUI.Enabled = true
+
+pcall(function()
+    GUI.ScreenInsets = Enum.ScreenInsets.None
+    GUI.ClipToDeviceSafeArea = false
+end)
+
+GUI.Parent = UI_ROOT
+
+--============================================================
+-- DISPLAY ORDER / PARENT LOCK
+--============================================================
+
+local alive = true
+
+local function MaintainPriority()
+
+    if not alive then
+        return
+    end
+
+    pcall(function()
+
+        if GUI.Parent ~= UI_ROOT then
+            GUI.Parent = UI_ROOT
+        end
+
+        if GUI.DisplayOrder ~= CONFIG.DisplayOrder then
+            GUI.DisplayOrder = CONFIG.DisplayOrder
+        end
+
+        if GUI.ZIndexBehavior ~= Enum.ZIndexBehavior.Global then
+            GUI.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        end
+
+        if not GUI.Enabled then
+            GUI.Enabled = true
+        end
+    end)
+end
+
+local displayConnection =
+    GUI:GetPropertyChangedSignal("DisplayOrder"):Connect(function()
+
+        if alive then
+            MaintainPriority()
+        end
+    end)
+
+RunService:BindToRenderStep(
+    LOCK_NAME,
+    Enum.RenderPriority.Last.Value + 100,
+    MaintainPriority
+)
+
+--============================================================
+-- ROOT CANVAS
+--============================================================
+
+local Root = Instance.new("CanvasGroup")
+
+Root.Name = "MainCanvas"
+Root.Size = UDim2.fromScale(1, 1)
+Root.Position = UDim2.fromScale(0, 0)
+Root.BackgroundTransparency = 1
+Root.BorderSizePixel = 0
+Root.GroupTransparency = 1
+Root.ZIndex = 1
+
+Root.Parent = GUI
+
+--============================================================
+-- HELPERS
+--============================================================
+
+local function Z(index)
+    return index
+end
+
+local function Frame(
+    parent,
+    name,
+    position,
+    size,
+    color,
+    transparency,
+    z
+)
+
+    local object = Instance.new("Frame")
+
+    object.Name = name
+    object.Position = position
+    object.Size = size
+
+    object.BackgroundColor3 = color
+    object.BackgroundTransparency = transparency or 0
+
+    object.BorderSizePixel = 0
+    object.ZIndex = Z(z or 2)
+
+    object.Parent = parent
+
+    return object
+end
+
+local function Text(
+    parent,
+    name,
+    value,
+    position,
+    size,
+    font,
+    color,
+    textSize,
+    z
+)
+
+    local object = Instance.new("TextLabel")
+
+    object.Name = name
+    object.Text = value
+
+    object.Position = position
+    object.Size = size
+
+    object.BackgroundTransparency = 1
+
+    object.Font = font
+    object.TextColor3 = color
+    object.TextSize = textSize
+
+    object.TextXAlignment = Enum.TextXAlignment.Center
+    object.TextYAlignment = Enum.TextYAlignment.Center
+
+    object.ZIndex = Z(z or 10)
+
+    object.Parent = parent
+
+    return object
+end
+
+local function Tween(object, duration, properties, style, direction)
+
+    local animation = TweenService:Create(
+        object,
+        TweenInfo.new(
+            duration,
+            style or Enum.EasingStyle.Quint,
+            direction or Enum.EasingDirection.Out
+        ),
+        properties
+    )
+
+    animation:Play()
+
+    return animation
+end
+
+local function Round(object, radius)
+
+    local corner = Instance.new("UICorner")
+
+    corner.CornerRadius = UDim.new(0, radius)
+
+    corner.Parent = object
+
+    return corner
+end
+
+local function Viewport()
+
+    local camera = workspace.CurrentCamera
+
+    if camera then
+        return camera.ViewportSize
+    end
+
+    return Vector2.new(1280, 720)
+end
+
+--============================================================
+-- BACKGROUND
+--============================================================
+
+local Background = Frame(
+    Root,
+    "Background",
+    UDim2.fromScale(0, 0),
+    UDim2.fromScale(1, 1),
+    CONFIG.Background,
+    0,
+    1
+)
+
+local BackgroundGradient = Instance.new("UIGradient")
+
+BackgroundGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(
+        0,
+        Color3.fromRGB(13, 12, 17)
+    ),
+
+    ColorSequenceKeypoint.new(
+        0.5,
+        Color3.fromRGB(5, 6, 9)
+    ),
+
+    ColorSequenceKeypoint.new(
+        1,
+        Color3.fromRGB(12, 7, 12)
+    )
+})
+
+BackgroundGradient.Rotation = 35
+BackgroundGradient.Parent = Background
+
+--============================================================
+-- AMBIENT GLOW
+--============================================================
+
+local function CreateGlow(position, size)
+
+    local glow = Frame(
+        Root,
+        "AmbientGlow",
+        position,
+        size,
+        CONFIG.Red,
+        0.78,
+        2
+    )
+
+    glow.AnchorPoint = Vector2.new(0.5, 0.5)
+
+    Round(glow, 300)
+
+    local gradient = Instance.new("UIGradient")
+
+    gradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 1),
+        NumberSequenceKeypoint.new(0.5, 0.45),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+
+    gradient.Parent = glow
+
+    return glow
+end
+
+CreateGlow(
+    UDim2.fromScale(0.16, 0.5),
+    UDim2.fromScale(0.45, 0.78)
+)
+
+CreateGlow(
+    UDim2.fromScale(0.88, 0.5),
+    UDim2.fromScale(0.38, 0.78)
+)
+
+--============================================================
+-- GRID
+--============================================================
+
+if CONFIG.GridEnabled then
+
+    for i = 1, 17 do
+
+        Frame(
+            Root,
+            "GridVertical",
+            UDim2.fromScale(i / 18, 0),
+            UDim2.new(0, 1, 1, 0),
+            Color3.fromRGB(140, 145, 160),
+            0.965,
+            2
+        )
+    end
+
+    for i = 1, 9 do
+
+        Frame(
+            Root,
+            "GridHorizontal",
+            UDim2.fromScale(0, i / 10),
+            UDim2.new(1, 0, 0, 1),
+            Color3.fromRGB(140, 145, 160),
+            0.968,
+            2
+        )
+    end
+end
+
+--============================================================
+-- DIGITAL RAIN
+--============================================================
+
+local Rain = {}
+
+local CHARACTERS =
+    "010101100101101001011010101100010101"
+
+local function RandomRainText()
+
+    local result = {}
+
+    for i = 1, 24 do
+
+        local index = RNG:NextInteger(
+            1,
+            #CHARACTERS
+        )
+
+        result[i] = CHARACTERS:sub(index, index)
+    end
+
+    return table.concat(result, "\n")
+end
+
+for i = 1, RAIN_COUNT do
+
+    local rain = Text(
+        Root,
+        "DigitalRain",
+        RandomRainText(),
+
+        UDim2.fromScale(
+            RNG:NextNumber(),
+            RNG:NextNumber()
+        ),
+
+        UDim2.fromOffset(22, 430),
+
+        Enum.Font.Code,
+
+        RNG:NextNumber() > 0.78
+            and CONFIG.RedLight
+            or CONFIG.Muted,
+
+        MOBILE and 11 or 13,
+        4
+    )
+
+    rain.TextTransparency =
+        RNG:NextNumber(0.55, 0.83)
+
+    rain.TextYAlignment = Enum.TextYAlignment.Top
+
+    local gradient = Instance.new("UIGradient")
+
+    gradient.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0.9),
+        NumberSequenceKeypoint.new(0.4, 0.25),
+        NumberSequenceKeypoint.new(1, 1)
+    })
+
+    gradient.Parent = rain
+
+    table.insert(Rain, {
+        Object = rain,
+        X = RNG:NextNumber(),
+        Y = RNG:NextNumber(-1.5, 0.8),
+        Speed = RNG:NextNumber(0.12, 0.48)
+    })
+end
+
+--============================================================
+-- SCANLINES
+--============================================================
+
+for i = 1, MOBILE and 24 or 38 do
+
+    Frame(
+        Root,
+        "Scanline",
+        UDim2.new(0, 0, 0, i * 5),
+        UDim2.new(1, 0, 0, 1),
+        Color3.fromRGB(180, 185, 195),
+        0.94,
+        5
+    )
+end
+
+local MovingScan = Frame(
+    Root,
+    "MovingScan",
+    UDim2.new(0, 0, 0, -40),
+    UDim2.new(1, 0, 0, 2),
+    CONFIG.RedLight,
+    0.79,
+    7
+)
+
+--============================================================
+-- CORNER DECORATIONS
+--============================================================
+
+local function CreateCorner(x, y, right, bottom)
+
+    local width = 38
+    local height = 38
+
+    Frame(
+        Root,
+        "CornerHorizontal",
+        UDim2.new(
+            x,
+            right and -width or 0,
+            y,
+            bottom and -2 or 0
+        ),
+        UDim2.fromOffset(width, 1),
+        CONFIG.RedLight,
+        0.35,
+        8
+    )
+
+    Frame(
+        Root,
+        "CornerVertical",
+        UDim2.new(
+            x,
+            right and -2 or 0,
+            y,
+            bottom and -height or 0
+        ),
+        UDim2.fromOffset(1, height),
+        CONFIG.RedLight,
+        0.35,
+        8
+    )
+end
+
+CreateCorner(0.035, 0.08, false, false)
+CreateCorner(0.965, 0.08, true, false)
+CreateCorner(0.035, 0.92, false, true)
+CreateCorner(0.965, 0.92, true, true)
+
+--============================================================
+-- TOP INFORMATION
+--============================================================
+
+local TopText = Text(
+    Root,
+    "TopInfo",
+    "N A N A O   CRACKED",
+
+    UDim2.fromScale(0.05, 0.095),
+    UDim2.fromScale(0.9, 0.035),
+
+    Enum.Font.Code,
+    CONFIG.Muted,
+    MOBILE and 9 or 11,
+    15
+)
+
+TopText.TextXAlignment = Enum.TextXAlignment.Left
+
+local TopRight = Text(
+    Root,
+    "TopRight",
+    "UNLISTED",
+
+    UDim2.fromScale(0.68, 0.095),
+    UDim2.fromScale(0.27, 0.035),
+
+    Enum.Font.Code,
+    CONFIG.RedLight,
+    MOBILE and 9 or 11,
+    15
+)
+
+TopRight.TextXAlignment = Enum.TextXAlignment.Right
+
+--============================================================
+-- CENTER TITLE
+--============================================================
+
+local TitleContainer = Instance.new("Frame")
+
+TitleContainer.Name = "TitleContainer"
+
+TitleContainer.AnchorPoint = Vector2.new(0.5, 0.5)
+TitleContainer.Position = UDim2.fromScale(0.5, 0.5)
+
+TitleContainer.Size = UDim2.fromScale(0.9, 0.22)
+
+TitleContainer.BackgroundTransparency = 1
+TitleContainer.ZIndex = Z(20)
+
+TitleContainer.Parent = Root
+
+local TitleScale = Instance.new("UIScale")
+
+TitleScale.Scale = 0.88
+TitleScale.Parent = TitleContainer
+
+-- RED GLITCH
+
+local RedTitle = Text(
+    TitleContainer,
+    "RedGlitch",
+    "BY NANAO",
+
+    UDim2.fromScale(0, 0),
+    UDim2.fromScale(1, 0.65),
+
+    Enum.Font.GothamBlack,
+    CONFIG.RedLight,
+    45,
+    20
+)
+
+RedTitle.TextScaled = true
+RedTitle.TextTransparency = 1
+
+-- BLUE GLITCH
+
+local BlueTitle = Text(
+    TitleContainer,
+    "BlueGlitch",
+    "BY NANAO",
+
+    UDim2.fromScale(0, 0),
+    UDim2.fromScale(1, 0.65),
+
+    Enum.Font.GothamBlack,
+    Color3.fromRGB(115, 145, 180),
+    45,
+    21
+)
+
+BlueTitle.TextScaled = true
+BlueTitle.TextTransparency = 1
+
+-- MAIN TITLE
+
+local Title = Text(
+    TitleContainer,
+    "MainTitle",
+    "BY NANAO",
+
+    UDim2.fromScale(0, 0),
+    UDim2.fromScale(1, 0.65),
+
+    Enum.Font.GothamBlack,
+    CONFIG.Text,
+    45,
+    22
+)
+
+Title.TextScaled = true
+Title.TextTransparency = 1
+
+local function AddTextConstraint(object)
+
+    local constraint = Instance.new("UITextSizeConstraint")
+
+    constraint.MinTextSize = 23
+    constraint.MaxTextSize = MOBILE and 36 or 54
+
+    constraint.Parent = object
+end
+
+AddTextConstraint(Title)
+AddTextConstraint(RedTitle)
+AddTextConstraint(BlueTitle)
+
+local TitleStroke = Instance.new("UIStroke")
+
+TitleStroke.Color = Color3.fromRGB(170, 175, 190)
+TitleStroke.Thickness = 0.6
+TitleStroke.Transparency = 1
+
+TitleStroke.Parent = Title
+
+--============================================================
+-- ACCENT
+--============================================================
+
+local Underline = Frame(
+    TitleContainer,
+    "Underline",
+    UDim2.fromScale(0.5, 0.73),
+    UDim2.fromOffset(0, 2),
+    CONFIG.RedLight,
+    0,
+    23
+)
+
+Underline.AnchorPoint = Vector2.new(0.5, 0.5)
+
+Round(Underline, 5)
+
+local SubText = Text(
+    TitleContainer,
+    "SubText",
+    "CRACKED",
+
+    UDim2.fromScale(0, 0.82),
+    UDim2.fromScale(1, 0.15),
+
+    Enum.Font.Code,
+    CONFIG.Muted,
+    MOBILE and 8 or 10,
+    23
+)
+
+SubText.TextTransparency = 1
+
+--============================================================
+-- GLITCH BARS
+--============================================================
+
+local GlitchBars = {}
+
+for i = 1, 5 do
+
+    local bar = Frame(
+        Root,
+        "GlitchBar",
+        UDim2.fromScale(0.2, 0.5),
+        UDim2.fromScale(0.3, 0.002),
+        i % 2 == 0 and CONFIG.Red or CONFIG.Text,
+        0.25,
+        25
+    )
+
+    bar.Visible = false
+
+    table.insert(GlitchBars, bar)
+end
+
+--============================================================
+-- INTRO ANIMATION
+--============================================================
+
+Tween(
+    Root,
+    CONFIG.FadeIn,
+    {
+        GroupTransparency = 0
+    }
+)
+
+Tween(
+    TitleScale,
+    0.9,
+    {
+        Scale = 1
+    }
+)
+
+Tween(
+    Title,
+    0.8,
+    {
+        TextTransparency = 0
+    }
+)
+
+Tween(
+    RedTitle,
+    0.8,
+    {
+        TextTransparency = 0.78
+    }
+)
+
+Tween(
+    BlueTitle,
+    0.8,
+    {
+        TextTransparency = 0.82
+    }
+)
+
+Tween(
+    TitleStroke,
+    0.8,
+    {
+        Transparency = 0.75
+    }
+)
+
+Tween(
+    SubText,
+    0.9,
+    {
+        TextTransparency = 0
+    }
+)
+
+Tween(
+    Underline,
+    0.9,
+    {
+        Size = UDim2.fromOffset(
+            MOBILE and 85 or 125,
+            2
+        )
+    }
+)
+
+--============================================================
+-- ANIMATION LOOP
+--============================================================
+
+local animationAlive = true
+
+local scanPosition = -40
+local glitchTimer = 0
+
+local animationConnection
+
+animationConnection = RunService.RenderStepped:Connect(function(dt)
+
+    if not animationAlive then
+        return
+    end
+
+    -- Digital rain movement
+    for _, rain in ipairs(Rain) do
+
+        rain.Y += rain.Speed * dt
+
+        if rain.Y > 1.05 then
+
+            rain.Y = RNG:NextNumber(-1.4, -0.3)
+            rain.X = RNG:NextNumber()
+
+            rain.Object.Text = RandomRainText()
+        end
+
+        rain.Object.Position = UDim2.fromScale(
+            rain.X,
+            rain.Y
+        )
+    end
+
+    -- Scan movement
+    local size = Viewport()
+
+    scanPosition += 165 * dt
+
+    if scanPosition > size.Y + 40 then
+        scanPosition = -40
+    end
+
+    MovingScan.Position = UDim2.fromOffset(
+        0,
+        scanPosition
+    )
+
+    -- Glitch
+    glitchTimer += dt
+
+    if glitchTimer >= 0.085 then
+
+        glitchTimer = 0
+
+        for _, bar in ipairs(GlitchBars) do
+
+            bar.Visible = RNG:NextNumber() > 0.76
+
+            if bar.Visible then
+
+                bar.Position = UDim2.fromOffset(
+                    RNG:NextNumber(0, size.X * 0.7),
+                    RNG:NextNumber(0, size.Y)
+                )
+
+                bar.Size = UDim2.fromOffset(
+                    RNG:NextNumber(15, size.X * 0.3),
+                    RNG:NextInteger(1, 3)
+                )
+            end
+        end
+
+        -- RGB displacement
+        local offset = 0
+
+        if RNG:NextNumber() > 0.76 then
+            offset = RNG:NextInteger(-3, 3)
+        end
+
+        RedTitle.Position = UDim2.fromOffset(
+            offset - 1,
+            0
+        )
+
+        BlueTitle.Position = UDim2.fromOffset(
+            -offset + 1,
+            0
+        )
+
+        RedTitle.TextTransparency =
+            RNG:NextNumber(0.7, 0.9)
+
+        BlueTitle.TextTransparency =
+            RNG:NextNumber(0.76, 0.92)
+    end
+end)
+
+--============================================================
+-- AUTOMATIC CLEANUP
+--============================================================
+
+task.wait(
+    math.max(
+        0,
+        CONFIG.Duration - CONFIG.FadeOut
+    )
+)
+
+animationAlive = false
+
+if animationConnection then
+    animationConnection:Disconnect()
+end
+
+for _, bar in ipairs(GlitchBars) do
+    bar.Visible = false
+end
+
+-- Fade out
+Tween(
+    Root,
+    CONFIG.FadeOut,
+    {
+        GroupTransparency = 1
+    }
+)
+
+task.wait(CONFIG.FadeOut + 0.1)
+
+--============================================================
+-- CLEANUP PRIORITY LOCK
+--============================================================
+
+alive = false
+
+pcall(function()
+    RunService:UnbindFromRenderStep(LOCK_NAME)
+end)
+
+if displayConnection then
+    displayConnection:Disconnect()
+end
+
+-- Restore Roblox HUD
+RestoreCoreHUD()
+
+-- Destroy GUI
+if GUI then
+    GUI:Destroy()
+end
+
+--============================================================
+-- END | NANAO DARK ARCHIVE V4
+--============================================================
